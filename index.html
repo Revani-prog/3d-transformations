@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D · TRANSFORMATION</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg: #05020f;
+    --bg2: #0a0518;
+    --purple: #bf00ff;
+    --purple-mid: #9d00d4;
+    --purple-glow: rgba(191,0,255,0.18);
+    --purple-border: rgba(191,0,255,0.22);
+    --radium: #c8ff00;
+    --radium-glow: rgba(200,255,0,0.15);
+    --white: #f0eaf8;
+    --muted: rgba(240,234,248,0.45);
+    --glass-bg: rgba(191,0,255,0.04);
+    --glass-border: rgba(191,0,255,0.18);
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'Space Mono', monospace;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--white);
+    font-family: var(--font-display);
+    overflow-x: hidden;
+    cursor: none;
+  }
+
+  /* CUSTOM CURSOR */
+  #cursor {
+    position: fixed; width: 12px; height: 12px;
+    background: var(--purple); border-radius: 50%;
+    pointer-events: none; z-index: 9999;
+    transform: translate(-50%,-50%);
+    transition: transform 0.1s, width 0.2s, height 0.2s, background 0.2s;
+    mix-blend-mode: screen;
+  }
+  #cursor-ring {
+    position: fixed; width: 36px; height: 36px;
+    border: 1px solid var(--purple-border); border-radius: 50%;
+    pointer-events: none; z-index: 9998;
+    transform: translate(-50%,-50%);
+    transition: transform 0.15s ease, width 0.3s, height 0.3s, opacity 0.3s;
+  }
+
+  /* NOISE OVERLAY */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 1;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
+    opacity: 0.035; pointer-events: none;
+  }
+
+  /* NAV */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.2rem 3rem;
+    background: rgba(5,2,15,0.6);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--glass-border);
+  }
+  .nav-logo {
+    display: flex; align-items: center; gap: 0.7rem;
+    font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.15em;
+    color: var(--white);
+  }
+  .nav-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--purple);
+    box-shadow: 0 0 10px var(--purple), 0 0 20px var(--purple);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 8px var(--purple); }
+    50% { box-shadow: 0 0 20px var(--purple), 0 0 40px var(--purple); }
+  }
+  .nav-links { display: flex; gap: 2.5rem; list-style: none; }
+  .nav-links a {
+    font-family: var(--font-mono); font-size: 0.65rem;
+    letter-spacing: 0.18em; text-decoration: none;
+    color: rgba(240,234,248,0.55); transition: color 0.3s;
+  }
+  .nav-links a:hover { color: var(--purple); }
+  .nav-badge {
+    font-family: var(--font-mono); font-size: 0.62rem;
+    letter-spacing: 0.12em; color: var(--purple);
+    border: 1px solid var(--purple-border);
+    padding: 0.3rem 0.8rem; border-radius: 2rem;
+  }
+
+  section { position: relative; }
+
+  /* HERO */
+  #hero {
+    height: 100vh; display: flex; flex-direction: column;
+    justify-content: flex-end; align-items: flex-start;
+    padding: 0 3rem 4rem; overflow: hidden;
+  }
+  #hero-canvas { position: absolute; inset: 0; z-index: 2; }
+  .hero-bg-text {
+    position: absolute; inset: 0; display: flex;
+    align-items: center; justify-content: center;
+    font-family: var(--font-display); font-size: 22vw;
+    font-weight: 800; letter-spacing: -0.06em;
+    color: rgba(191,0,255,0.04); filter: blur(2px);
+    pointer-events: none; z-index: 1; user-select: none;
+  }
+  .hero-corner-tl {
+    position: absolute; top: 6rem; left: 3rem; z-index: 10;
+    font-family: var(--font-mono); font-size: 0.6rem;
+    letter-spacing: 0.2em; color: var(--muted); line-height: 1.8;
+  }
+  .hero-corner-tr {
+    position: absolute; top: 6rem; right: 3rem; z-index: 10;
+    font-family: var(--font-mono); font-size: 0.6rem;
+    letter-spacing: 0.2em; color: var(--muted);
+    text-align: right; line-height: 1.8;
+  }
+  .hero-corner-br {
+    position: absolute; bottom: 4rem; right: 3rem; z-index: 10;
+    font-family: var(--font-mono); font-size: 0.6rem;
+    letter-spacing: 0.2em; color: var(--muted);
+  }
+  .hero-content { position: relative; z-index: 10; }
+  .hero-label {
+    font-family: var(--font-mono); font-size: 0.62rem;
+    letter-spacing: 0.25em; color: var(--purple);
+    margin-bottom: 1.2rem; display: flex; align-items: center; gap: 1rem;
+  }
+  .hero-label::before { content: ''; width: 40px; height: 1px; background: var(--purple); }
+  .hero-title {
+    font-size: clamp(3.5rem, 9vw, 8rem);
+    font-weight: 800; line-height: 0.95;
+    letter-spacing: -0.04em; margin-bottom: 2rem;
+  }
+  .hero-title span { color: var(--purple); }
+  .hero-sub {
+    font-family: var(--font-mono); font-size: 0.75rem;
+    letter-spacing: 0.1em; color: var(--muted);
+    max-width: 420px; line-height: 1.9;
+  }
+  .hero-stats {
+    position: absolute; right: 3rem; bottom: 4rem; z-index: 10;
+    display: flex; flex-direction: column; gap: 1rem;
+  }
+  .stat-card {
+    background: var(--glass-bg); backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    border-radius: 1rem; padding: 1.2rem 1.5rem; min-width: 140px;
+  }
+  .stat-num {
+    font-size: 2rem; font-weight: 800; line-height: 1;
+    color: var(--purple); text-shadow: 0 0 20px var(--purple);
+  }
+  .stat-label {
+    font-family: var(--font-mono); font-size: 0.58rem;
+    letter-spacing: 0.18em; color: var(--muted);
+    margin-top: 0.4rem; text-transform: uppercase;
+  }
+  .hero-scroll {
+    position: absolute; bottom: 4rem; left: 50%;
+    transform: translateX(-50%); z-index: 10;
+    display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+    font-family: var(--font-mono); font-size: 0.55rem;
+    letter-spacing: 0.2em; color: var(--muted);
+    animation: bounce 2s infinite;
+  }
+  .scroll-line { width: 1px; height: 40px; background: linear-gradient(to bottom, var(--purple), transparent); }
+  @keyframes bounce {
+    0%,100%{transform:translateX(-50%) translateY(0);}
+    50%{transform:translateX(-50%) translateY(8px);}
+  }
+
+  /* ROTATION */
+  #rotation {
+    min-height: 100vh; padding: 8rem 3rem;
+    background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5rem;
+    align-items: center;
+  }
+  .section-label {
+    font-family: var(--font-mono); font-size: 0.6rem;
+    letter-spacing: 0.25em; color: var(--purple);
+    display: flex; align-items: center; gap: 0.8rem;
+    margin-bottom: 1.5rem;
+  }
+  .section-label::before { content: ''; width: 30px; height: 1px; background: var(--purple); }
+  .section-num { color: rgba(191,0,255,0.4); }
+  .section-title {
+    font-size: clamp(2.5rem, 5vw, 4.5rem);
+    font-weight: 800; line-height: 1; letter-spacing: -0.04em; margin-bottom: 2rem;
+  }
+  .section-title em { font-style: normal; color: var(--purple); }
+  .section-body {
+    font-family: var(--font-mono); font-size: 0.75rem;
+    color: var(--muted); line-height: 2; max-width: 480px; margin-bottom: 2.5rem;
+  }
+  .axis-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .axis-card {
+    background: var(--glass-bg); border: 1px solid var(--glass-border);
+    border-radius: 1rem; padding: 1.2rem;
+  }
+  .axis-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 0.5rem; }
+  .axis-label {
+    font-family: var(--font-mono); font-size: 0.58rem;
+    letter-spacing: 0.18em; color: var(--muted); margin-bottom: 0.6rem;
+  }
+  .axis-name { font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; }
+  .axis-desc {
+    font-family: var(--font-mono); font-size: 0.6rem;
+    color: var(--muted); line-height: 1.8; margin-top: 0.5rem;
+  }
+  .canvas-wrapper {
+    position: relative; border-radius: 1.5rem; overflow: hidden;
+    border: 1px solid var(--glass-border); background: rgba(5,2,15,0.8);
+  }
+  .canvas-wrapper canvas { display: block; width: 100% !important; }
+  .canvas-hud {
+    position: absolute; top: 1rem; left: 1rem;
+    background: rgba(5,2,15,0.7); backdrop-filter: blur(8px);
+    border: 1px solid var(--glass-border);
+    border-radius: 0.5rem; padding: 0.8rem 1rem;
+    font-family: var(--font-mono); font-size: 0.65rem;
+    color: var(--purple); line-height: 2;
+  }
+  .canvas-badge {
+    position: absolute; top: 1rem; right: 1rem;
+    background: rgba(191,0,255,0.1); border: 1px solid var(--purple-border);
+    border-radius: 0.5rem; padding: 0.4rem 0.8rem;
+    font-family: var(--font-mono); font-size: 0.58rem;
+    letter-spacing: 0.12em; color: var(--purple);
+  }
+  .canvas-progress {
+    position: absolute; bottom: 1rem; right: 1rem;
+    font-family: var(--font-mono); font-size: 0.6rem;
+    color: var(--muted); letter-spacing: 0.12em;
+  }
+
+  /* TRANSLATION */
+  #translation {
+    min-height: 100vh; padding: 8rem 3rem;
+    background: linear-gradient(180deg, var(--bg2) 0%, #0d0520 100%);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5rem;
+    align-items: center;
+  }
+
+  /* SCALING */
+  #scaling {
+    min-height: 100vh; padding: 8rem 3rem;
+    background: linear-gradient(180deg, #0d0520 0%, var(--bg) 100%);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5rem;
+    align-items: center;
+  }
+
+  /* CONTROLS */
+  .controls { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem; }
+  .control-row { display: flex; align-items: center; gap: 1rem; }
+  .control-label {
+    font-family: var(--font-mono); font-size: 0.62rem;
+    letter-spacing: 0.15em; color: var(--purple); width: 20px;
+  }
+  .control-slider {
+    flex: 1; -webkit-appearance: none; height: 2px;
+    background: rgba(191,0,255,0.2); outline: none; border-radius: 2px;
+  }
+  .control-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    border-radius: 50%; background: var(--purple); cursor: pointer;
+    box-shadow: 0 0 10px var(--purple);
+  }
+  .control-val {
+    font-family: var(--font-mono); font-size: 0.62rem;
+    color: var(--muted); width: 45px; text-align: right;
+  }
+
+  .section-divider {
+    width: 100%; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--purple-border), transparent);
+  }
+
+  footer {
+    padding: 4rem 3rem; border-top: 1px solid var(--glass-border);
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--font-mono); font-size: 0.62rem;
+    letter-spacing: 0.12em; color: var(--muted);
+  }
+  footer span { color: var(--purple); }
+
+  .fade-up {
+    opacity: 0; transform: translateY(30px);
+    transition: opacity 0.9s cubic-bezier(0.16,1,0.3,1), transform 0.9s cubic-bezier(0.16,1,0.3,1);
+  }
+  .fade-up.visible { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 900px) {
+    #rotation, #translation, #scaling { grid-template-columns: 1fr; }
+    .hero-stats { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <div class="nav-dot"></div>
+    <span>3D &nbsp;·&nbsp; TRANSFORMATION</span>
+  </div>
+  <ul class="nav-links">
+    <li><a href="#hero">ABOUT</a></li>
+    <li><a href="#rotation">ROTATION</a></li>
+    <li><a href="#translation">TRANSLATION</a></li>
+    <li><a href="#scaling">SCALING</a></li>
+  </ul>
+  <div class="nav-badge">CG &amp; A · 2026</div>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <canvas id="hero-canvas"></canvas>
+  <div class="hero-bg-text">3D</div>
+  <div class="hero-corner-tl">CG &amp; A · 2026<br>3D TRANSFORMATION<br>INTERACTIVE STUDY</div>
+  <div class="hero-corner-tr">SCROLL TO EXPLORE<br>ROTATION · TRANSLATION<br>SCALING</div>
+  <div class="hero-content fade-up">
+    <div class="hero-label">01 — INTRODUCTION</div>
+    <h1 class="hero-title">3D<br><span>TRANSFORM</span><br>ATION</h1>
+    <p class="hero-sub">
+      Explore the three fundamental transformations in 3D space.<br>
+      Rotation · Translation · Scaling — rendered in real-time<br>
+      using WebGL and mathematical precision.
+    </p>
+  </div>
+  <div class="hero-stats">
+    <div class="stat-card"><div class="stat-num">3</div><div class="stat-label">Axes of Freedom</div></div>
+    <div class="stat-card"><div class="stat-num">∞</div><div class="stat-label">Transformations</div></div>
+    <div class="stat-card"><div class="stat-num">60</div><div class="stat-label">FPS · Realtime</div></div>
+  </div>
+  <div class="hero-corner-br" id="frame-counter">FRAME 001 / 064</div>
+  <div class="hero-scroll"><div class="scroll-line"></div>SCROLL</div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- ROTATION -->
+<section id="rotation">
+  <div class="left fade-up">
+    <div class="section-label"><span class="section-num">02 —</span> CORE CONCEPT</div>
+    <h2 class="section-title">3D TRANSFORM<br>— <em>ROTATION</em></h2>
+    <p class="section-body">
+      Rotation changes the orientation of an object around an axis — X, Y, or Z.
+      In this demo, rotation is applied dynamically using Three.js quaternion math
+      to create a smooth, visually engaging experience. Drag the sliders to control
+      each axis independently.
+    </p>
+    <div class="axis-cards">
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#ff4466"></span>X-AXIS · PITCH</div>
+        <div class="axis-name">Rotation Around X</div>
+        <div class="axis-desc">Tilts the object up/down along the horizontal axis.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#44ff88"></span>Y-AXIS · YAW</div>
+        <div class="axis-name">Rotation Around Y</div>
+        <div class="axis-desc">Spins the object left/right around the vertical axis.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#4488ff"></span>Z-AXIS · ROLL</div>
+        <div class="axis-name">Rotation Around Z</div>
+        <div class="axis-desc">Rolls the object clockwise/counterclockwise.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:var(--purple)"></span>AUTO · ANIMATE</div>
+        <div class="axis-name">Auto Rotation</div>
+        <div class="axis-desc">Click canvas to toggle auto-spin on all three axes.</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="control-row">
+        <div class="control-label" style="color:#ff4466">X</div>
+        <input type="range" class="control-slider" id="rot-x" min="-180" max="180" value="0">
+        <div class="control-val" id="rot-x-val">0°</div>
+      </div>
+      <div class="control-row">
+        <div class="control-label" style="color:#44ff88">Y</div>
+        <input type="range" class="control-slider" id="rot-y" min="-180" max="180" value="0">
+        <div class="control-val" id="rot-y-val">0°</div>
+      </div>
+      <div class="control-row">
+        <div class="control-label" style="color:#4488ff">Z</div>
+        <input type="range" class="control-slider" id="rot-z" min="-180" max="180" value="0">
+        <div class="control-val" id="rot-z-val">0°</div>
+      </div>
+    </div>
+  </div>
+  <div class="right fade-up" style="transition-delay:0.2s">
+    <div class="canvas-wrapper">
+      <canvas id="rot-canvas" height="480"></canvas>
+      <div class="canvas-hud" id="rot-hud">X: 0.0°<br>Y: 0.0°<br>Z: 0.0°</div>
+      <div class="canvas-badge">ROT · ICOSAHEDRON</div>
+      <div class="canvas-progress" id="rot-progress">AUTO: ON</div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- TRANSLATION -->
+<section id="translation">
+  <div class="left fade-up" style="order:2;">
+    <div class="canvas-wrapper">
+      <canvas id="trans-canvas" height="480"></canvas>
+      <div class="canvas-hud" id="trans-hud">X: 0.0<br>Y: 0.0<br>Z: 0.0</div>
+      <div class="canvas-badge">TRANS · TORUS</div>
+      <div class="canvas-progress" id="trans-progress">PATH: LINEAR</div>
+    </div>
+  </div>
+  <div class="right fade-up" style="order:1; transition-delay:0.2s;">
+    <div class="section-label"><span class="section-num">03 —</span> CORE CONCEPT</div>
+    <h2 class="section-title">3D TRANSFORM<br>— <em>TRANSLATION</em></h2>
+    <p class="section-body">
+      Translation moves an object along the X, Y, or Z axes without changing
+      its orientation or size. It is the pure displacement of position in 3D space.
+      Use the sliders to move the torus along each axis. Click canvas to orbit.
+    </p>
+    <div class="axis-cards">
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#ff4466"></span>X-AXIS</div>
+        <div class="axis-name">Horizontal Move</div>
+        <div class="axis-desc">Shifts the object left or right in world space.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#44ff88"></span>Y-AXIS</div>
+        <div class="axis-name">Vertical Move</div>
+        <div class="axis-desc">Shifts the object up or down in world space.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#4488ff"></span>Z-AXIS</div>
+        <div class="axis-name">Depth Move</div>
+        <div class="axis-desc">Pushes the object toward or away from camera.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:var(--purple)"></span>PATH</div>
+        <div class="axis-name">Orbital Path</div>
+        <div class="axis-desc">Click canvas to animate a circular orbit path.</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="control-row">
+        <div class="control-label" style="color:#ff4466">X</div>
+        <input type="range" class="control-slider" id="trans-x" min="-3" max="3" step="0.1" value="0">
+        <div class="control-val" id="trans-x-val">0.0</div>
+      </div>
+      <div class="control-row">
+        <div class="control-label" style="color:#44ff88">Y</div>
+        <input type="range" class="control-slider" id="trans-y" min="-3" max="3" step="0.1" value="0">
+        <div class="control-val" id="trans-y-val">0.0</div>
+      </div>
+      <div class="control-row">
+        <div class="control-label" style="color:#4488ff">Z</div>
+        <input type="range" class="control-slider" id="trans-z" min="-2" max="2" step="0.1" value="0">
+        <div class="control-val" id="trans-z-val">0.0</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider"></div>
+
+<!-- SCALING -->
+<section id="scaling">
+  <div class="left fade-up">
+    <div class="section-label"><span class="section-num">04 —</span> CORE CONCEPT</div>
+    <h2 class="section-title">3D TRANSFORM<br>— <em>SCALING</em></h2>
+    <p class="section-body">
+      Scaling changes the size of an object along one or more axes. Uniform scaling
+      preserves shape while non-uniform scaling distorts it. Click canvas to toggle
+      between uniform and non-uniform mode.
+    </p>
+    <div class="axis-cards">
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#ff4466"></span>SCALE X</div>
+        <div class="axis-name">Horizontal Scale</div>
+        <div class="axis-desc">Stretches or squishes along the X axis.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#44ff88"></span>SCALE Y</div>
+        <div class="axis-name">Vertical Scale</div>
+        <div class="axis-desc">Stretches or squishes along the Y axis.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:#4488ff"></span>SCALE Z</div>
+        <div class="axis-name">Depth Scale</div>
+        <div class="axis-desc">Stretches or squishes along the Z axis.</div>
+      </div>
+      <div class="axis-card">
+        <div class="axis-label"><span class="axis-dot" style="background:var(--purple)"></span>UNIFORM</div>
+        <div class="axis-name">Uniform Scale</div>
+        <div class="axis-desc">Scale all axes equally — click canvas to toggle.</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="control-row">
+        <div class="control-label" style="color:#ff4466">X</div>
+        <input type="range" class="control-slider" id="scale-x" min="0.1" max="3" step="0.05" value="1">
+        <div class="control-val" id="scale-x-val">1.0</div>
+      </div>
+      <div class="control-row">
+        <div class="control-label" style="color:#44ff88">Y</div>
+        <input type="range" class="control-slider" id="scale-y" min="0.1" max="3" step="0.05" value="1">
+        <div class="control-val" id="scale-y-val">1.0</div>
+      </div>
+      <div class="control-row">
+        <div class="control-label" style="color:#4488ff">Z</div>
+        <input type="range" class="control-slider" id="scale-z" min="0.1" max="3" step="0.05" value="1">
+        <div class="control-val" id="scale-z-val">1.0</div>
+      </div>
+      <div class="control-row">
+        <div class="control-label" style="color:var(--purple)">U</div>
+        <input type="range" class="control-slider" id="scale-u" min="0.1" max="3" step="0.05" value="1">
+        <div class="control-val" id="scale-u-val">1.0</div>
+      </div>
+    </div>
+  </div>
+  <div class="right fade-up" style="transition-delay:0.2s">
+    <div class="canvas-wrapper">
+      <canvas id="scale-canvas" height="480"></canvas>
+      <div class="canvas-hud" id="scale-hud">SX: 1.0<br>SY: 1.0<br>SZ: 1.0</div>
+      <div class="canvas-badge">SCALE · DODECAHEDRON</div>
+      <div class="canvas-progress" id="scale-progress">MODE: NON-UNIFORM</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div>3D · TRANSFORMATION &nbsp;·&nbsp; <span>CG &amp; A 2026</span></div>
+  <div>BUILT WITH THREE.JS &nbsp;·&nbsp; <span>WEBGL</span></div>
+  <div>ROTATION · TRANSLATION · SCALING</div>
+</footer>
+
+<script>
+/* CURSOR */
+const cursor = document.getElementById('cursor');
+const ring = document.getElementById('cursor-ring');
+let mx = 0, my = 0, rx = 0, ry = 0;
+document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+(function animCursor() {
+  rx += (mx - rx) * 0.18; ry += (my - ry) * 0.18;
+  cursor.style.left = mx + 'px'; cursor.style.top = my + 'px';
+  ring.style.left = rx + 'px'; ring.style.top = ry + 'px';
+  requestAnimationFrame(animCursor);
+})();
+
+/* SCROLL FADE */
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+}, { threshold: 0.12 });
+document.querySelectorAll('.fade-up').forEach(el => observer.observe(el));
+setTimeout(() => document.querySelector('#hero .fade-up').classList.add('visible'), 200);
+
+/* FRAME COUNTER */
+let frame = 1;
+const frameEl = document.getElementById('frame-counter');
+setInterval(() => {
+  frameEl.textContent = `FRAME ${String(frame).padStart(3,'0')} / 064`;
+  frame = frame >= 64 ? 1 : frame + 1;
+}, 250);
+
+/* THREE.JS HELPER */
+function makeScene(canvasId) {
+  const canvas = document.getElementById(canvasId);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.height || 480;
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(55, w / h, 0.1, 100);
+  camera.position.set(0, 0, 5);
+
+  scene.add(new THREE.AmbientLight(0xbf00ff, 0.5));
+  const pt1 = new THREE.PointLight(0xbf00ff, 2, 20);
+  pt1.position.set(3, 3, 3); scene.add(pt1);
+  const pt2 = new THREE.PointLight(0x6600cc, 1.5, 20);
+  pt2.position.set(-3, -2, 2); scene.add(pt2);
+  const dir = new THREE.DirectionalLight(0xffffff, 0.3);
+  dir.position.set(0, 5, 5); scene.add(dir);
+
+  const grid = new THREE.GridHelper(8, 16, 0x3d0066, 0x1a0033);
+  grid.position.y = -2; scene.add(grid);
+
+  const axMats = [
+    new THREE.LineBasicMaterial({ color: 0xff4466 }),
+    new THREE.LineBasicMaterial({ color: 0x44ff88 }),
+    new THREE.LineBasicMaterial({ color: 0x4488ff }),
+  ];
+  [
+    [[-3,0,0],[3,0,0]],
+    [[0,-3,0],[0,3,0]],
+    [[0,0,-3],[0,0,3]]
+  ].forEach((pts, i) => {
+    const geo = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p)));
+    scene.add(new THREE.Line(geo, axMats[i]));
+  });
+
+  return { renderer, scene, camera };
+}
+
+/* HERO SCENE */
+(function() {
+  const canvas = document.getElementById('hero-canvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+  camera.position.set(0, 0, 12);
+
+  scene.add(new THREE.AmbientLight(0xbf00ff, 0.4));
+  const pt = new THREE.PointLight(0xbf00ff, 3, 30);
+  pt.position.set(5, 5, 5); scene.add(pt);
+
+  const count = 200;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count * 3; i++) pos[i] = (Math.random() - 0.5) * 30;
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xbf00ff, size: 0.06, transparent: true, opacity: 0.6 })));
+
+  const icoGeo = new THREE.IcosahedronGeometry(2.5, 1);
+  const ico = new THREE.Mesh(icoGeo, new THREE.MeshPhongMaterial({
+    color: 0x2d0050, emissive: 0x3d0066, transparent: true, opacity: 0.25, shininess: 120
+  }));
+  scene.add(ico);
+  const icoWire = new THREE.Mesh(icoGeo, new THREE.MeshBasicMaterial({ color: 0xbf00ff, wireframe: true, transparent: true, opacity: 0.4 }));
+  scene.add(icoWire);
+
+  const tor = new THREE.Mesh(
+    new THREE.TorusGeometry(4, 0.04, 8, 80),
+    new THREE.MeshBasicMaterial({ color: 0xbf00ff, transparent: true, opacity: 0.3 })
+  );
+  tor.rotation.x = Math.PI / 3; scene.add(tor);
+
+  (function animate() {
+    requestAnimationFrame(animate);
+    ico.rotation.x += 0.003; ico.rotation.y += 0.005;
+    icoWire.rotation.x += 0.003; icoWire.rotation.y += 0.005;
+    tor.rotation.z += 0.004;
+    renderer.render(scene, camera);
+  })();
+
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+})();
+
+/* ROTATION SCENE */
+(function() {
+  const { renderer, scene, camera } = makeScene('rot-canvas');
+  const geo = new THREE.IcosahedronGeometry(1.5, 0);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color: 0x3d0066, emissive: 0x1a0033, shininess: 200, transparent: true, opacity: 0.85 }));
+  scene.add(mesh);
+  const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xbf00ff, wireframe: true, transparent: true, opacity: 0.5 }));
+  scene.add(wire);
+
+  const prog = document.getElementById('rot-progress');
+  const hudEl = document.getElementById('rot-hud');
+  const rxS = document.getElementById('rot-x');
+  const ryS = document.getElementById('rot-y');
+  const rzS = document.getElementById('rot-z');
+  const rxV = document.getElementById('rot-x-val');
+  const ryV = document.getElementById('rot-y-val');
+  const rzV = document.getElementById('rot-z-val');
+  let autoRot = true, manualX = 0, manualY = 0, manualZ = 0;
+
+  rxS.addEventListener('input', () => { manualX = +rxS.value; rxV.textContent = rxS.value + '°'; autoRot = false; prog.textContent = 'AUTO: OFF'; });
+  ryS.addEventListener('input', () => { manualY = +ryS.value; ryV.textContent = ryS.value + '°'; autoRot = false; prog.textContent = 'AUTO: OFF'; });
+  rzS.addEventListener('input', () => { manualZ = +rzS.value; rzV.textContent = rzS.value + '°'; autoRot = false; prog.textContent = 'AUTO: OFF'; });
+
+  document.getElementById('rot-canvas').addEventListener('click', () => {
+    autoRot = !autoRot;
+    prog.textContent = autoRot ? 'AUTO: ON' : 'AUTO: OFF';
+  });
+
+  let t = 0;
+  (function animate() {
+    requestAnimationFrame(animate);
+    t += 0.01;
+    if (autoRot) {
+      mesh.rotation.x = t * 0.5; mesh.rotation.y = t * 0.7; mesh.rotation.z = t * 0.3;
+    } else {
+      mesh.rotation.x = manualX * Math.PI / 180;
+      mesh.rotation.y = manualY * Math.PI / 180;
+      mesh.rotation.z = manualZ * Math.PI / 180;
+    }
+    wire.rotation.copy(mesh.rotation);
+    const rx = (mesh.rotation.x * 180 / Math.PI % 360 + 360) % 360;
+    const ry = (mesh.rotation.y * 180 / Math.PI % 360 + 360) % 360;
+    const rz = (mesh.rotation.z * 180 / Math.PI % 360 + 360) % 360;
+    hudEl.innerHTML = `X: ${rx.toFixed(1)}°<br>Y: ${ry.toFixed(1)}°<br>Z: ${rz.toFixed(1)}°`;
+    renderer.render(scene, camera);
+  })();
+})();
+
+/* TRANSLATION SCENE */
+(function() {
+  const { renderer, scene, camera } = makeScene('trans-canvas');
+  const geo = new THREE.TorusGeometry(1.1, 0.4, 16, 60);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color: 0x3d0066, emissive: 0x1a0033, shininess: 200, transparent: true, opacity: 0.85 }));
+  scene.add(mesh);
+  const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xbf00ff, wireframe: true, transparent: true, opacity: 0.4 }));
+  scene.add(wire);
+
+  const pathPts = [];
+  for (let i = 0; i <= 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    pathPts.push(new THREE.Vector3(Math.cos(a) * 2, Math.sin(a) * 2, 0));
+  }
+  scene.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pathPts),
+    new THREE.LineBasicMaterial({ color: 0x3d0066, transparent: true, opacity: 0.4 })
+  ));
+
+  const txS = document.getElementById('trans-x');
+  const tyS = document.getElementById('trans-y');
+  const tzS = document.getElementById('trans-z');
+  const txV = document.getElementById('trans-x-val');
+  const tyV = document.getElementById('trans-y-val');
+  const tzV = document.getElementById('trans-z-val');
+  const hudEl = document.getElementById('trans-hud');
+  const prog = document.getElementById('trans-progress');
+  let orbiting = false;
+
+  txS.addEventListener('input', () => { txV.textContent = (+txS.value).toFixed(1); orbiting = false; prog.textContent = 'PATH: MANUAL'; });
+  tyS.addEventListener('input', () => { tyV.textContent = (+tyS.value).toFixed(1); orbiting = false; prog.textContent = 'PATH: MANUAL'; });
+  tzS.addEventListener('input', () => { tzV.textContent = (+tzS.value).toFixed(1); orbiting = false; prog.textContent = 'PATH: MANUAL'; });
+
+  document.getElementById('trans-canvas').addEventListener('click', () => {
+    orbiting = !orbiting;
+    prog.textContent = orbiting ? 'PATH: ORBIT' : 'PATH: MANUAL';
+  });
+
+  let t = 0;
+  (function animate() {
+    requestAnimationFrame(animate);
+    t += 0.012;
+    mesh.rotation.y += 0.01; wire.rotation.y += 0.01;
+    if (orbiting) {
+      mesh.position.set(Math.cos(t) * 2, Math.sin(t) * 2, 0);
+    } else {
+      mesh.position.set(+txS.value, +tyS.value, +tzS.value);
+    }
+    wire.position.copy(mesh.position);
+    hudEl.innerHTML = `X: ${mesh.position.x.toFixed(1)}<br>Y: ${mesh.position.y.toFixed(1)}<br>Z: ${mesh.position.z.toFixed(1)}`;
+    renderer.render(scene, camera);
+  })();
+})();
+
+/* SCALING SCENE */
+(function() {
+  const { renderer, scene, camera } = makeScene('scale-canvas');
+  const geo = new THREE.DodecahedronGeometry(1.4, 0);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color: 0x3d0066, emissive: 0x1a0033, shininess: 200, transparent: true, opacity: 0.85 }));
+  scene.add(mesh);
+  const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xbf00ff, wireframe: true, transparent: true, opacity: 0.5 }));
+  scene.add(wire);
+
+  const sxS = document.getElementById('scale-x');
+  const syS = document.getElementById('scale-y');
+  const szS = document.getElementById('scale-z');
+  const suS = document.getElementById('scale-u');
+  const sxV = document.getElementById('scale-x-val');
+  const syV = document.getElementById('scale-y-val');
+  const szV = document.getElementById('scale-z-val');
+  const suV = document.getElementById('scale-u-val');
+  const hudEl = document.getElementById('scale-hud');
+  const prog = document.getElementById('scale-progress');
+  let uniform = false;
+
+  sxS.addEventListener('input', () => { sxV.textContent = (+sxS.value).toFixed(1); uniform = false; prog.textContent = 'MODE: NON-UNIFORM'; });
+  syS.addEventListener('input', () => { syV.textContent = (+syS.value).toFixed(1); uniform = false; prog.textContent = 'MODE: NON-UNIFORM'; });
+  szS.addEventListener('input', () => { szV.textContent = (+szS.value).toFixed(1); uniform = false; prog.textContent = 'MODE: NON-UNIFORM'; });
+  suS.addEventListener('input', () => {
+    const v = +suS.value; suV.textContent = v.toFixed(1);
+    if (uniform) {
+      sxS.value = v; syS.value = v; szS.value = v;
+      sxV.textContent = v.toFixed(1); syV.textContent = v.toFixed(1); szV.textContent = v.toFixed(1);
+    }
+  });
+
+  document.getElementById('scale-canvas').addEventListener('click', () => {
+    uniform = !uniform;
+    prog.textContent = uniform ? 'MODE: UNIFORM' : 'MODE: NON-UNIFORM';
+  });
+
+  (function animate() {
+    requestAnimationFrame(animate);
+    mesh.rotation.x += 0.005; mesh.rotation.y += 0.007;
+    wire.rotation.x = mesh.rotation.x; wire.rotation.y = mesh.rotation.y;
+    const sx = +sxS.value, sy = +syS.value, sz = +szS.value;
+    mesh.scale.set(sx, sy, sz); wire.scale.set(sx, sy, sz);
+    hudEl.innerHTML = `SX: ${sx.toFixed(1)}<br>SY: ${sy.toFixed(1)}<br>SZ: ${sz.toFixed(1)}`;
+    renderer.render(scene, camera);
+  })();
+})();
+</script>
+</body>
+</html>
